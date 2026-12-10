@@ -1,14 +1,16 @@
 export const NOISE = /* glsl */ `
 float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
-float vnoise(vec2 p){
+vec2 grad2(vec2 p){ float a = hash(p)*6.28318; return vec2(cos(a), sin(a)); }
+float gnoise(vec2 p){
   vec2 i = floor(p), f = fract(p);
-  float a = hash(i), b = hash(i+vec2(1.,0.)), c = hash(i+vec2(0.,1.)), d = hash(i+vec2(1.,1.));
-  vec2 u = f*f*(3.-2.*f);
-  return mix(a,b,u.x) + (c-a)*u.y*(1.-u.x) + (d-b)*u.x*u.y;
+  vec2 u = f*f*f*(f*(f*6.0-15.0)+10.0);
+  float a = dot(grad2(i), f), b = dot(grad2(i+vec2(1.,0.)), f-vec2(1.,0.));
+  float c = dot(grad2(i+vec2(0.,1.)), f-vec2(0.,1.)), d = dot(grad2(i+vec2(1.,1.)), f-vec2(1.,1.));
+  return 0.5 + 0.5*1.41*mix(mix(a,b,u.x), mix(c,d,u.x), u.y);
 }
 float fbm(vec2 p){
   float v = 0., a = 0.5;
-  for(int i=0;i<OCTAVES;i++){ v += a*vnoise(p); p = p*2.03 + vec2(1.7,9.2); a *= 0.5; }
+  for(int i=0;i<OCTAVES;i++){ v += a*gnoise(p); p = mat2(1.6,1.2,-1.2,1.6)*p + 3.1; a *= 0.5; }
   return v;
 }
 `;
@@ -20,29 +22,35 @@ void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 
 export const BG_FRAG = /* glsl */ `
 precision highp float;
+uniform sampler2D uSmoke;
 uniform float uTime, uEnergy, uFlash, uLevel;
 uniform vec2 uRes, uFocus;
 varying vec2 vUv;
 ${NOISE}
 void main(){
   vec2 uv = vUv;
-  vec2 p = (uv - 0.5) * vec2(uRes.x/uRes.y, 1.0);
-  float t = uTime * (0.6 + uEnergy*0.9);
-  vec2 q = vec2(fbm(p*1.6 + vec2(0.0, t*0.05)), fbm(p*1.6 + vec2(5.2, -t*0.04)));
-  float n = fbm(p*2.2 + q*1.8 + vec2(t*0.03, t*0.06));
-  float n2 = fbm(p*3.1 - q*1.2 + vec2(-t*0.05, t*0.02) + 11.0);
-  vec3 purple = vec3(0.50, 0.10, 1.00);
-  vec3 blue = vec3(0.10, 0.42, 1.00);
-  vec3 smoke = mix(purple, blue, smoothstep(0.35, 0.75, n2));
-  float edge = smoothstep(0.25, 0.95, abs(uv.x-0.5)*2.0);
-  float dens = pow(smoothstep(0.40, 0.92, n), 2.0);
-  vec3 col = smoke * dens * (0.12 + edge*1.25) * (0.6 + uEnergy*0.9);
-  vec2 fd = (uv - uFocus) * vec2(uRes.x/uRes.y, 1.0);
-  float focus = exp(-dot(fd,fd)*7.0);
-  col += mix(purple, blue, 0.35) * focus * (0.12 + uEnergy*0.3 + uLevel*0.5);
-  col += vec3(0.45, 0.35, 1.0) * uFlash * 0.22 * (0.4 + dens);
-  float vig = smoothstep(1.25, 0.25, length((uv-0.5)*vec2(1.0, 0.9)));
-  col *= 0.35 + 0.65*vig;
+  float aspect = uRes.x/uRes.y;
+  vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
+  float t = uTime * (0.7 + uEnergy*1.1);
+  vec2 suv = vec2((uv.x-0.5)*aspect/0.67 + 0.5, uv.y);
+  vec2 warp = vec2(fbm(p*1.7 + vec2(0.0, t*0.05)), fbm(p*1.7 + vec2(4.3, -t*0.045))) - 0.5;
+  vec3 s1 = texture2D(uSmoke, suv*vec2(1.0, 0.96) + vec2(sin(t*0.05)*0.02, -t*0.006) + warp*0.07).rgb;
+  vec3 s2 = texture2D(uSmoke, vec2(1.0-suv.x, suv.y)*1.18 + vec2(t*0.004, -t*0.011) - warp*0.11).rgb;
+  vec3 s3 = texture2D(uSmoke, suv*0.72 + vec2(0.15, 0.1) + vec2(-t*0.003, t*0.007) + warp*0.16).rgb;
+  float edge = smoothstep(0.15, 0.95, abs(uv.x-0.5)*2.0);
+  float bottom = smoothstep(0.45, 0.0, uv.y);
+  float wisp = pow(smoothstep(0.45, 0.95, fbm(p*2.6 + warp*2.0 + vec2(t*0.03, t*0.05))), 2.0);
+  vec3 smoke = s1*0.42 + s2*0.22 + s3*0.14;
+  smoke = pow(smoke, vec3(1.25)) * 1.7;
+  smoke += mix(vec3(0.5,0.12,1.0), vec3(0.12,0.45,1.0), smoothstep(0.3,0.7,warp.x+0.5)) * wisp * 0.12;
+  float mask = 0.1 + edge*0.72 + bottom*0.25;
+  vec2 fd = (uv - uFocus) * vec2(aspect, 1.0);
+  float focus = exp(-dot(fd,fd)*6.0);
+  vec3 col = smoke * mask * (0.45 + uEnergy*0.6 + uFlash*0.6) * (1.0 + focus*0.6);
+  col += vec3(0.42,0.16,1.0) * focus * (0.05 + uEnergy*0.12 + uLevel*0.3);
+  col += vec3(0.35,0.3,1.0) * uFlash * 0.05;
+  float vig = smoothstep(1.3, 0.2, length((uv-0.5)*vec2(1.1, 0.95)));
+  col *= 0.3 + 0.7*vig;
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -73,8 +81,9 @@ varying float vA; varying float vHue;
 void main(){
   float d = length(gl_PointCoord-0.5);
   float a = smoothstep(0.5, 0.0, d);
-  vec3 c = mix(vec3(0.72,0.35,1.0), vec3(0.35,0.75,1.0), vHue);
-  gl_FragColor = vec4(c*a*vA*1.4, a*vA);
+  a *= a;
+  vec3 c = mix(vec3(0.78,0.45,1.0), vec3(0.45,0.8,1.0), vHue);
+  gl_FragColor = vec4(c*a*vA*1.6, a*vA);
 }
 `;
 
@@ -83,22 +92,30 @@ varying vec2 vUv;
 void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }
 `;
 
+// Analytic holographic ring drawn on a quad: perfectly smooth at any resolution.
 export const RING_FRAG = /* glsl */ `
-precision mediump float;
-uniform float uTime, uEnergy, uSpeed, uDash, uOpacity, uLevel;
+precision highp float;
+uniform float uTime, uEnergy, uLevel, uOpacity, uRadius, uWidth, uSeg, uSpeed, uTicks;
 uniform vec3 uColA, uColB;
 varying vec2 vUv;
 void main(){
-  float a = vUv.x;
-  float flow = fract(a*uDash - uTime*uSpeed);
-  float headA = pow(flow, 10.0)*2.2;
-  float flow2 = fract(a*uDash*0.5 + uTime*uSpeed*0.7);
-  float headB = pow(flow2, 14.0)*1.4;
-  float base = 0.22 + 0.18*sin(a*6.2831*3.0 + uTime*1.3);
-  float core = 1.0 - abs(vUv.y-0.5)*2.0;
-  vec3 col = mix(uColA, uColB, 0.5+0.5*sin(a*6.2831 + uTime*0.6));
-  float i = (base + headA + headB) * (0.45 + uEnergy*1.3 + uLevel*0.8) * (0.6+core*0.6) * uOpacity;
-  gl_FragColor = vec4(col*i, i);
+  vec2 p = vUv - 0.5;
+  float r = length(p)*2.0;
+  float a = atan(p.y, p.x)/6.28318 + 0.5;
+  float aa = fwidth(r)*1.2;
+  float d = abs(r - uRadius);
+  float core = 1.0 - smoothstep(uWidth, uWidth + aa, d);
+  float halo = exp(-d*d/(uWidth*uWidth*60.0))*0.55 + exp(-d*d/(uWidth*uWidth*700.0))*0.18;
+  float segA = fract(a*uSeg + uTime*uSpeed*0.15);
+  float seg = uSeg > 0.0 ? smoothstep(0.0, 0.02, segA)*smoothstep(0.86, 0.8, segA) : 1.0;
+  float runner = pow(fract(a - uTime*uSpeed), 14.0)*2.5 + pow(fract(a*2.0 + uTime*uSpeed*0.6), 20.0)*1.4;
+  float td = abs(r - (uRadius + uWidth*7.0));
+  float tick = uTicks > 0.0 ? (1.0 - smoothstep(uWidth*0.6, uWidth*0.6 + aa, td)) * step(0.55, fract(a*uTicks)) : 0.0;
+  vec3 col = mix(uColA, uColB, 0.5 + 0.5*sin(a*6.28318*2.0 + uTime*0.8));
+  float drive = 0.5 + uEnergy*0.9 + uLevel*0.9;
+  float i = (core*seg*(0.9 + runner) + halo*(0.6 + runner*0.6) + tick*0.45) * drive * uOpacity;
+  vec3 hot = mix(col, vec3(1.0), core*runner*0.35);
+  gl_FragColor = vec4(hot*i, i);
 }
 `;
 
@@ -109,10 +126,9 @@ varying vec2 vUv;
 void main(){
   vec2 p = vUv-0.5;
   float r = length(p*vec2(1.0,0.85));
-  float g = exp(-r*r*14.0);
-  float ring = exp(-pow((r-0.36)*22.0, 2.0)) * (0.5+0.5*sin(atan(p.y,p.x)*6.0 + uTime*2.0));
-  vec3 col = mix(vec3(0.55,0.12,1.0), vec3(0.12,0.45,1.0), 0.5+0.5*sin(uTime*0.7));
-  float i = (g*(0.35+uEnergy*0.6+uLevel*1.2) + ring*0.25*uEnergy) * uOpacity;
+  float g = exp(-r*r*12.0);
+  vec3 col = mix(vec3(0.55,0.12,1.0), vec3(0.12,0.45,1.0), 0.5+0.5*sin(uTime*0.7 + p.x*4.0));
+  float i = g*(0.14 + uEnergy*0.3 + uLevel*0.8) * uOpacity;
   gl_FragColor = vec4(col*i, i);
 }
 `;
@@ -151,9 +167,10 @@ precision highp float;
 uniform sampler2D uColor, uDepth, uMasks;
 uniform float uTime, uEnergy, uEye, uLevel, uOpacity, uNormalStrength, uFlash;
 uniform vec3 uLight;
-uniform vec2 uTexel;
+uniform vec2 uTexel, uCTexel;
 varying vec2 vUv;
 ${NOISE}
+float lumAt(vec2 uv){ return dot(texture2D(uColor, uv).rgb, vec3(0.299,0.587,0.114)); }
 void main(){
   vec4 c = texture2D(uColor, vUv);
   if(c.a < 0.03) discard;
@@ -162,27 +179,32 @@ void main(){
   float dr = texture2D(uDepth, vUv + vec2(uTexel.x,0.)).r;
   float dd = texture2D(uDepth, vUv - vec2(0.,uTexel.y)).r;
   float du = texture2D(uDepth, vUv + vec2(0.,uTexel.y)).r;
+  float lx = lumAt(vUv - vec2(uCTexel.x,0.)) - lumAt(vUv + vec2(uCTexel.x,0.));
+  float ly = lumAt(vUv - vec2(0.,uCTexel.y)) - lumAt(vUv + vec2(0.,uCTexel.y));
   float lum = dot(c.rgb, vec3(0.299,0.587,0.114));
-  vec3 n = normalize(vec3((dl-dr)*uNormalStrength + dFdx(lum)*-1.5, (dd-du)*uNormalStrength + dFdy(lum)*-1.5, 1.0));
+  vec3 n = normalize(vec3((dl-dr)*uNormalStrength + lx*1.6, (dd-du)*uNormalStrength + ly*1.6, 1.0));
   vec3 L = normalize(uLight);
   float diff = max(dot(n, L), 0.0);
   vec3 H = normalize(L + vec3(0.,0.,1.));
-  float spec = pow(max(dot(n,H),0.0), 48.0);
-  float rim = pow(1.0 - max(n.z,0.0), 2.0);
-  float sweepPos = fract(uTime*0.09)*2.6 - 0.8;
-  float sweep = smoothstep(0.07, 0.0, abs(vUv.x*0.7 + vUv.y*0.5 - sweepPos));
-  vec3 col = c.rgb*(0.78 + 0.32*diff);
-  col += spec*vec3(0.62,0.66,1.0)*(0.35+lum*1.2);
-  col += rim*mix(vec3(0.55,0.2,1.0), vec3(0.2,0.5,1.0), vUv.x)*0.45;
-  col += sweep*vec3(0.55,0.5,1.0)*0.22*(0.4+lum)*(1.0-m.g);
-  float flow = vnoise(vUv*vec2(7.0,16.0) + vec2(0.0, -uTime*2.6));
-  float flow2 = vnoise(vUv*vec2(11.0,5.0) + vec2(uTime*1.7, 0.0));
-  float current = smoothstep(0.62, 0.92, max(flow, flow2*0.95)) * m.r * (0.25 + uEnergy*1.8);
-  col += current * mix(vec3(0.35,0.6,1.0), vec3(0.85,0.35,1.0), flow) * 1.5;
-  col += m.r * c.rgb * (uLevel*1.6 + uFlash*0.6);
-  col += m.g * vec3(1.0,0.42,1.0) * uEye * 1.5;
-  col += m.g * vec3(1.0) * pow(uEye, 3.0) * 0.25;
-  col += 0.03*sin(vUv.y*520.0 + uTime*6.0)*uEnergy;
+  float spec = pow(max(dot(n,H),0.0), 64.0);
+  vec3 R = reflect(vec3(0.,0.,-1.), n);
+  vec3 env = mix(vec3(0.04,0.02,0.12), vec3(0.62,0.42,1.0), smoothstep(-0.3, 0.9, R.y));
+  env += vec3(0.25,0.55,1.0)*pow(max(R.x,0.0),2.5) + vec3(0.75,0.25,1.0)*pow(max(-R.x,0.0),2.5);
+  float fres = pow(1.0 - max(n.z,0.0), 2.5);
+  float metal = smoothstep(0.05, 0.45, lum) * (1.0 - m.g);
+  float sweepPos = fract(uTime*0.08)*2.8 - 0.9;
+  float sweep = smoothstep(0.06, 0.0, abs(vUv.x*0.7 + vUv.y*0.5 - sweepPos));
+  vec3 col = c.rgb*(0.72 + 0.32*diff);
+  col += env*(0.03 + fres*0.32)*metal;
+  col += spec*vec3(0.75,0.78,1.0)*(0.25 + lum*1.0)*metal;
+  col += sweep*vec3(0.7,0.62,1.0)*0.3*(0.3+lum)*(1.0-m.g);
+  float flow = gnoise(vUv*vec2(8.0,18.0) + vec2(0.0, -uTime*2.6));
+  float flow2 = gnoise(vUv*vec2(12.0,6.0) + vec2(uTime*1.8, 0.0));
+  float current = smoothstep(0.66, 0.9, max(flow, flow2*0.97)) * m.r * (0.25 + uEnergy*1.9);
+  col += current * mix(vec3(0.4,0.65,1.0), vec3(0.9,0.4,1.0), flow) * 1.7;
+  col += m.r * c.rgb * (uLevel*1.6 + uFlash*0.7);
+  col += m.g * vec3(1.0,0.45,1.0) * uEye * 1.6;
+  col += m.g * vec3(1.0) * pow(uEye, 3.0) * 0.3;
   gl_FragColor = vec4(col, c.a*uOpacity);
 }
 `;

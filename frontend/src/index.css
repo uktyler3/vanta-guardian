@@ -56,6 +56,7 @@ button { font-family: inherit; }
 .vx-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; display: block; }
 .vx-canvas-fallback { background: radial-gradient(circle at 50% 35%, #2a0a6a 0%, #090220 45%, #000 80%); animation: vx-breathe 6s ease-in-out infinite; }
 .vx-lightning { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1; pointer-events: none; mix-blend-mode: screen; }
+.vx-lightning-glow { filter: blur(7px) brightness(1.6); opacity: .95; }
 .vx-fallback-head { position: fixed; z-index: 1; object-fit: contain; pointer-events: none; animation: vx-head-sway 7s ease-in-out infinite; filter: drop-shadow(0 0 24px rgba(150, 70, 255, .7)); }
 @keyframes vx-head-sway { 0%, 100% { transform: perspective(800px) rotateY(-7deg) rotateX(2deg); } 50% { transform: perspective(800px) rotateY(7deg) rotateX(-2deg) translateY(-4px); } }
 @keyframes vx-breathe { 50% { filter: brightness(1.25); } }
@@ -214,7 +215,7 @@ button.vx-box:focus-visible { outline: none; filter: drop-shadow(0 0 4px #fff) d
 .vx-online.off { color: #ff6b81; }
 .vx-ai-flag { font-family: var(--font-label); font-weight: 700; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #ffc46b; }
 .vx-chat-tools { display: flex; gap: 6px; }
-.vx-anchor-chat { position: absolute !important; z-index: 0 !important; left: -24%; top: 8%; height: 44%; aspect-ratio: 1040 / 1520; }
+.vx-anchor-chat { position: absolute !important; z-index: 0 !important; left: -20%; top: 11%; height: 33%; aspect-ratio: 1040 / 1520; }
 .vx-messages { flex: 1 1 auto; overflow-y: auto; padding: 8px 2px 12px 26%; display: flex; flex-direction: column; gap: 14px; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: #5a2bd6 transparent; }
 .vx-row { display: flex; align-items: flex-end; gap: 8px; animation: vx-msg-in .4s cubic-bezier(.2, .8, .2, 1) both; }
 .vx-row.user { justify-content: flex-end; margin-left: -12%; }

@@ -14,7 +14,7 @@ export class GuardianRelief {
     const tex = (f) => {
       const t = loader.load(`${BASE}/${f}`);
       t.minFilter = THREE.LinearMipmapLinearFilter;
-      t.anisotropy = 4;
+      t.anisotropy = q.aniso || 4;
       return t;
     };
     this.uniforms = {
@@ -24,6 +24,7 @@ export class GuardianRelief {
       uDepthScale: { value: 0.24 },
       uNormalStrength: { value: 9.0 },
       uTexel: { value: new THREE.Vector2(1 / 520, 1 / 760) },
+      uCTexel: { value: new THREE.Vector2(1 / 1040, 1 / 1520) },
       uTime: { value: 0 }, uEnergy: { value: 0 }, uEye: { value: 0.5 }, uLevel: { value: 0 },
       uOpacity: { value: 1 }, uFlash: { value: 0 }, uLight: { value: new THREE.Vector3(0.4, 0.5, 1) },
     };

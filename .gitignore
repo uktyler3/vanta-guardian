@@ -91,3 +91,4 @@ backups/
 frontend/build/
 tools/assets_src/models/depth.onnx
 frontend/node_modules/.cache/default-development/6.pack
+frontend/node_modules/.cache/default-development/7.pack

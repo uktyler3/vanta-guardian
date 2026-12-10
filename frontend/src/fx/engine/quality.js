@@ -1,7 +1,7 @@
 export const QUALITY = {
-  low: { name: 'low', dpr: 0.7, particles: 140, seg: [70, 100], octaves: 3, bolts: 3, aa: false },
-  medium: { name: 'medium', dpr: 1.25, particles: 380, seg: [120, 176], octaves: 4, bolts: 6, aa: false },
-  high: { name: 'high', dpr: 2, particles: 800, seg: [170, 248], octaves: 5, bolts: 10, aa: true },
+  low: { name: 'low', dpr: 1, particles: 140, seg: [70, 100], octaves: 2, bolts: 4, aa: false, bloom: false },
+  medium: { name: 'medium', dpr: 1.5, particles: 380, seg: [120, 176], octaves: 3, bolts: 7, aa: false, bloom: true },
+  high: { name: 'high', dpr: 2, particles: 800, seg: [170, 248], octaves: 4, bolts: 11, aa: false, bloom: true },
 };
 
 export function detectQuality() {

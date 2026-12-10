@@ -1,6 +1,7 @@
 """Builds VANTA guardian layers from the reference image (offline, open-source models only).
 Models: EDSR x4 (OpenCV dnn_superres, Apache-2.0) and Depth Anything V2 Small (ONNX, Apache-2.0).
 Models (place in tools/assets_src/models/):
+  realesrgan_x4plus.onnx  https://huggingface.co/jonathanst29/tinier-upscale-models/resolve/main/realesrgan-x4plus.onnx (BSD-3, preferred)
   EDSR_x4.pb  https://github.com/Saafke/EDSR_Tensorflow/raw/master/models/EDSR_x4.pb
   depth.onnx  https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model.onnx
 Usage: pip install -r tools/requirements-assets.txt && python tools/build_guardian_assets.py
@@ -18,7 +19,21 @@ ICONS = os.path.join(ROOT, "..", "frontend", "public", "icons")
 HEAD_BOX = (120, 585, 380, 965)
 
 
+def upscale_esrgan(img):
+    sess = ort.InferenceSession(os.path.join(SRC, "models", "realesrgan_x4plus.onnx"), providers=["CPUExecutionProvider"])
+    x = cv2.cvtColor(img, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+    pad = 8
+    x = cv2.copyMakeBorder(x, pad, pad, pad, pad, cv2.BORDER_REFLECT)
+    y = sess.run(None, {"input": x.transpose(2, 0, 1)[None]})[0][0].transpose(1, 2, 0)
+    y = y[pad * 4:-pad * 4, pad * 4:-pad * 4]
+    return cv2.cvtColor((np.clip(y, 0, 1) * 255).round().astype(np.uint8), cv2.COLOR_RGB2BGR)
+
+
 def upscale(img):
+    if os.path.exists(os.path.join(SRC, "models", "realesrgan_x4plus.onnx")):
+        up = upscale_esrgan(img)
+        blur = cv2.GaussianBlur(up, (0, 0), 1.0)
+        return cv2.addWeighted(up, 1.2, blur, -0.2, 0)
     sr = cv2.dnn_superres.DnnSuperResImpl_create()
     sr.readModel(os.path.join(SRC, "models", "EDSR_x4.pb"))
     sr.setModel("edsr", 4)

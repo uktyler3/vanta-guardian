@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { vanta } from '../vantaStore';
 import { AURA_FRAG, BEAM_FRAG, BG_FRAG, BG_VERT, PARTICLE_FRAG, PARTICLE_VERT, RING_FRAG, SIMPLE_VERT } from './shaders';
 import { GuardianRelief } from './GuardianRelief';
@@ -7,19 +11,21 @@ import { createGuardian } from './GuardianModel';
 const STATE_ENERGY = { idle: 0.22, listening: 0.6, thinking: 0.85, speaking: 0.7, executing: 1.0 };
 const LAYOUT = {
   home: { yaw: 0, beam: 1, rings: 1 },
-  chat: { yaw: 0.34, beam: 0, rings: 0.7 },
-  compact: { yaw: 0, beam: 0, rings: 0.8 },
+  chat: { yaw: 0.36, beam: 0, rings: 0.45 },
+  compact: { yaw: 0, beam: 0, rings: 0.85 },
 };
 const FOV = 30;
 const DIST = 10;
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide };
+const ASSETS = `${process.env.PUBLIC_URL || ''}/assets`;
 
 export class VantaEngine {
   constructor(canvas, q, onSlow) {
-    this.q = q;
-    this.onSlow = onSlow;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: q.aa, alpha: false, powerPreference: 'high-performance' });
     this.renderer.setClearColor(0x000000, 1);
+    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+    this.q = { ...q, aniso: this.renderer.capabilities.getMaxAnisotropy() };
+    this.onSlow = onSlow;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
     this.camera.position.set(0, 0, DIST);
@@ -30,6 +36,13 @@ export class VantaEngine {
     this.buildBackground();
     this.buildParticles();
     this.buildRig();
+    if (this.q.bloom) {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.5, 0.7);
+      this.composer.addPass(this.bloom);
+      this.composer.addPass(new OutputPass());
+    }
     this.resize();
     this.onResize = () => this.resize();
     this.onPointer = (e) => {
@@ -46,10 +59,13 @@ export class VantaEngine {
   }
 
   buildBackground() {
+    const smoke = new THREE.TextureLoader().load(`${ASSETS}/fx/smoke.webp`);
+    smoke.wrapS = THREE.MirroredRepeatWrapping;
+    smoke.wrapT = THREE.MirroredRepeatWrapping;
     const mat = new THREE.ShaderMaterial({
       vertexShader: BG_VERT,
       fragmentShader: BG_FRAG.replace(/OCTAVES/g, String(this.q.octaves)),
-      uniforms: { uTime: { value: 0 }, uEnergy: { value: 0 }, uFlash: { value: 0 }, uLevel: { value: 0 },
+      uniforms: { uSmoke: { value: smoke }, uTime: { value: 0 }, uEnergy: { value: 0 }, uFlash: { value: 0 }, uLevel: { value: 0 },
         uRes: { value: new THREE.Vector2(1, 1) }, uFocus: { value: new THREE.Vector2(0.5, 0.65) } },
       depthTest: false, depthWrite: false,
     });
@@ -76,14 +92,14 @@ export class VantaEngine {
     this.scene.add(this.particles);
   }
 
-  ring(radius, tube, colA, colB, dash, speed) {
+  ring({ size, radius, width, seg = 0, ticks = 0, speed, colA, colB }) {
     const mat = new THREE.ShaderMaterial({
       vertexShader: SIMPLE_VERT, fragmentShader: RING_FRAG, ...additive,
       uniforms: { uTime: { value: 0 }, uEnergy: { value: 0 }, uLevel: { value: 0 }, uOpacity: { value: 1 },
-        uSpeed: { value: speed }, uDash: { value: dash },
-        uColA: { value: new THREE.Color(colA) }, uColB: { value: new THREE.Color(colB) } },
+        uRadius: { value: radius }, uWidth: { value: width }, uSeg: { value: seg }, uTicks: { value: ticks },
+        uSpeed: { value: speed }, uColA: { value: new THREE.Color(colA) }, uColB: { value: new THREE.Color(colB) } },
     });
-    const m = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 6, 180), mat);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
     m.renderOrder = 3;
     return m;
   }
@@ -96,32 +112,39 @@ export class VantaEngine {
     this.aura = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), auraMat);
     this.aura.position.z = -0.35;
     this.aura.renderOrder = 0;
-    this.halo = this.ring(0.6, 0.006, 0x9b4dff, 0x2f8bff, 3, 0.25);
-    this.halo.position.set(0, 0.04, -0.2);
-    this.neck = this.ring(0.5, 0.008, 0x2f8bff, 0xb05cff, 4, 0.4);
-    this.neck.position.set(0, -0.4, 0);
-    this.neck.rotation.x = Math.PI / 2 - 0.28;
-    this.orbit = this.ring(0.7, 0.004, 0xc77dff, 0x4fc3ff, 6, 0.6);
+    this.halo = this.ring({ size: 1.5, radius: 0.84, width: 0.006, ticks: 90, speed: 0.12, colA: 0x9b4dff, colB: 0x2f8bff });
+    this.halo.position.set(0, 0.05, -0.25);
+    this.inner = this.ring({ size: 1.3, radius: 0.88, width: 0.005, seg: 5, speed: -0.2, colA: 0x4fc3ff, colB: 0xc77dff });
+    this.inner.position.set(0, 0.05, -0.22);
+    this.neck = this.ring({ size: 1.25, radius: 0.82, width: 0.009, seg: 3, speed: 0.3, colA: 0x2f8bff, colB: 0xb05cff });
+    this.neck.position.set(0, -0.36, 0.02);
+    this.neck.rotation.x = -Math.PI / 2 + 0.3;
+    this.orbit = this.ring({ size: 1.6, radius: 0.9, width: 0.004, speed: 0.4, colA: 0xc77dff, colB: 0x4fc3ff });
     const beamMat = new THREE.ShaderMaterial({ vertexShader: SIMPLE_VERT, fragmentShader: BEAM_FRAG, ...additive,
       uniforms: { uTime: { value: 0 }, uEnergy: { value: 0 }, uOpacity: { value: 1 } } });
     this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.24, 0.5, 40, 1, true), beamMat);
     this.beam.position.y = -0.62;
     this.beam.renderOrder = 1;
-    this.rig.add(this.aura, this.halo, this.neck, this.orbit, this.beam, this.guardian.group);
+    this.rings = [this.halo, this.inner, this.neck, this.orbit];
+    this.rig.add(this.aura, ...this.rings, this.beam, this.guardian.group);
     this.scene.add(this.rig);
-    this.fx = [auraMat, beamMat, this.halo.material, this.neck.material, this.orbit.material];
   }
 
   resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.dpr));
+    const pr = Math.min(window.devicePixelRatio || 1, this.q.dpr);
+    this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
+    if (this.composer) {
+      this.composer.setPixelRatio(pr);
+      this.composer.setSize(w, h);
+      this.bloom.resolution.set(w * 0.5, h * 0.5);
+    }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.viewH = 2 * DIST * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     this.viewW = this.viewH * this.camera.aspect;
-    const pr = this.renderer.getPixelRatio();
     this.bg.material.uniforms.uRes.value.set(w * pr, h * pr);
     this.particles.material.uniforms.uArea.value.set(this.viewW * 1.1, this.viewH * 1.2);
     this.particles.material.uniforms.uPR.value = pr;
@@ -142,6 +165,25 @@ export class VantaEngine {
     this.rigScale += (sc - this.rigScale) * a;
     this.placed = true;
     return true;
+  }
+
+  animateRings(t, dt, s) {
+    const spin = dt * (0.15 + this.energy * 1.1) * (s.reducedMotion ? 0.2 : 1);
+    this.halo.rotation.z += spin * 0.6;
+    this.inner.rotation.z -= spin;
+    this.neck.rotation.z -= spin * 1.4;
+    this.orbit.rotation.set(1.25 + Math.sin(t * 0.3) * 0.25, Math.sin(t * 0.21) * 0.6, this.orbit.rotation.z + spin * 0.8);
+    this.aura.lookAt(this.camera.position);
+    const k = this.opacity * this.ringK;
+    for (const r of this.rings) {
+      const u = r.material.uniforms;
+      u.uTime.value = t; u.uEnergy.value = this.energy; u.uLevel.value = this.level; u.uOpacity.value = k;
+    }
+    for (const [m, o] of [[this.aura, this.opacity], [this.beam, this.opacity * this.beamK]]) {
+      const u = m.material.uniforms;
+      u.uTime.value = t; u.uEnergy.value = this.energy; u.uOpacity.value = o;
+      if (u.uLevel) u.uLevel.value = this.level;
+    }
   }
 
   loop(now) {
@@ -171,34 +213,18 @@ export class VantaEngine {
     this.rig.scale.setScalar(this.rigScale);
     this.rig.visible = this.opacity > 0.01;
 
-    const st = { state: s.state, energy: this.energy, level: this.level, pointer: s.pointer,
-      opacity: this.opacity, yaw: this.yaw, flash: this.flash };
-    this.guardian.update(t, dt, st);
-    const spin = dt * (0.15 + this.energy * 1.1) * (s.reducedMotion ? 0.2 : 1);
-    this.halo.rotation.z += spin;
-    this.neck.rotation.z -= spin * 1.4;
-    this.orbit.rotation.x = Math.PI / 2 + Math.sin(t * 0.3) * 0.5;
-    this.orbit.rotation.y += spin * 0.8;
-    this.aura.lookAt(this.camera.position);
-    for (const m of this.fx) {
-      const u = m.uniforms;
-      u.uTime.value = t;
-      u.uEnergy.value = this.energy;
-      if (u.uLevel) u.uLevel.value = this.level;
-      u.uOpacity.value = this.opacity * (m === this.fx[1] ? this.beamK : m === this.fx[0] ? 1 : this.ringK);
-    }
+    this.guardian.update(t, dt, { state: s.state, energy: this.energy, level: this.level, pointer: s.pointer,
+      opacity: this.opacity, yaw: this.yaw, flash: this.flash });
+    this.animateRings(t, dt, s);
     const bu = this.bg.material.uniforms;
-    bu.uTime.value = t;
-    bu.uEnergy.value = this.energy;
-    bu.uFlash.value = this.flash;
-    bu.uLevel.value = this.level;
+    bu.uTime.value = t; bu.uEnergy.value = this.energy; bu.uFlash.value = this.flash; bu.uLevel.value = this.level;
     if (visible) bu.uFocus.value.set(this.rigPos.x / this.viewW + 0.5, this.rigPos.y / this.viewH + 0.5);
     const pu = this.particles.material.uniforms;
-    pu.uTime.value = t;
-    pu.uEnergy.value = this.energy;
+    pu.uTime.value = t; pu.uEnergy.value = this.energy;
+    if (this.bloom) this.bloom.strength = 0.5 + this.energy * 0.45 + this.flash * 0.3;
 
     if (++this.frame % 4 === 0) document.documentElement.style.setProperty('--vx-energy', this.energy.toFixed(2));
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
     this.trackFps(real);
   }
 
@@ -219,7 +245,9 @@ export class VantaEngine {
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('pointermove', this.onPointer);
     this.guardian.dispose();
+    this.bg.material.uniforms.uSmoke.value.dispose();
     this.scene.traverse((o) => { if (o.isMesh || o.isPoints) { o.geometry.dispose(); o.material.dispose(); } });
+    this.composer?.dispose();
     this.renderer.dispose();
   }
 }
