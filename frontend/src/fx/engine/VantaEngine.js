@@ -4,15 +4,15 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { vanta } from '../vantaStore';
-import { AURA_FRAG, BEAM_FRAG, BG_FRAG, BG_VERT, PARTICLE_FRAG, PARTICLE_VERT, RING_FRAG, SIMPLE_VERT } from './shaders';
-import { GuardianRelief } from './GuardianRelief';
+import { AURA_FRAG, BEAM_FRAG, BG_FRAG, BG_VERT, PARTICLE_FRAG, PARTICLE_VERT, PLATE_FRAG, RING_FRAG, SIMPLE_VERT } from './shaders';
+import { GuardianRelief, PROFILE } from './GuardianRelief';
 import { createGuardian } from './GuardianModel';
 
 const STATE_ENERGY = { idle: 0.22, listening: 0.6, thinking: 0.85, speaking: 0.7, executing: 1.0 };
 const LAYOUT = {
-  home: { yaw: 0, beam: 1, rings: 1 },
-  chat: { yaw: 0.36, beam: 0, rings: 0.45 },
-  compact: { yaw: 0, beam: 0, rings: 0.85 },
+  home: { yaw: 0, beam: 1, rings: 1, side: 0, plate: 1, edge: [0.9, 0.9] },
+  chat: { yaw: 0, beam: 0, rings: 0, side: 1, plate: 0, edge: [1.15, 0.55] },
+  compact: { yaw: 0, beam: 0, rings: 0.85, side: 0, plate: 0.55, edge: [0.7, 0.7] },
 };
 const FOV = 30;
 const DIST = 10;
@@ -29,7 +29,8 @@ export class VantaEngine {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
     this.camera.position.set(0, 0, DIST);
-    Object.assign(this, { t: 0, energy: 0.22, level: 0, flash: 0, opacity: 0, yaw: 0, beamK: 1, ringK: 1, frame: 0 });
+    Object.assign(this, { t: 0, energy: 0.22, level: 0, flash: 0, opacity: 0, yaw: 0, beamK: 1, ringK: 1, sideK: 0, plateK: 1, frame: 0 });
+    this.edgeK = new THREE.Vector2(0.9, 0.9);
     this.rigPos = new THREE.Vector3();
     this.rigScale = 1;
     this.placed = false;
@@ -59,13 +60,17 @@ export class VantaEngine {
   }
 
   buildBackground() {
-    const smoke = new THREE.TextureLoader().load(`${ASSETS}/fx/smoke.webp`);
+    const loader = new THREE.TextureLoader();
+    const smoke = loader.load(`${ASSETS}/fx/smoke.webp`);
+    const edge = loader.load(`${ASSETS}/fx/edge_plate.webp`);
+    edge.wrapT = THREE.MirroredRepeatWrapping;
     smoke.wrapS = THREE.MirroredRepeatWrapping;
     smoke.wrapT = THREE.MirroredRepeatWrapping;
     const mat = new THREE.ShaderMaterial({
       vertexShader: BG_VERT,
       fragmentShader: BG_FRAG.replace(/OCTAVES/g, String(this.q.octaves)),
-      uniforms: { uSmoke: { value: smoke }, uTime: { value: 0 }, uEnergy: { value: 0 }, uFlash: { value: 0 }, uLevel: { value: 0 },
+      uniforms: { uSmoke: { value: smoke }, uEdge: { value: edge }, uCol: { value: new THREE.Vector4(0, 1, 0, 1) },
+        uEdgeK: { value: this.edgeK }, uTime: { value: 0 }, uEnergy: { value: 0 }, uFlash: { value: 0 }, uLevel: { value: 0 },
         uRes: { value: new THREE.Vector2(1, 1) }, uFocus: { value: new THREE.Vector2(0.5, 0.65) } },
       depthTest: false, depthWrite: false,
     });
@@ -126,7 +131,20 @@ export class VantaEngine {
     this.beam.position.y = -0.62;
     this.beam.renderOrder = 1;
     this.rings = [this.halo, this.inner, this.neck, this.orbit];
-    this.rig.add(this.aura, ...this.rings, this.beam, this.guardian.group);
+    const plateTex = new THREE.TextureLoader().load(`${ASSETS}/fx/aura_plate.webp`);
+    this.plate = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.75), new THREE.ShaderMaterial({
+      vertexShader: SIMPLE_VERT, fragmentShader: PLATE_FRAG.replace(/OCTAVES/g, '2'), ...additive,
+      uniforms: { uTex: { value: plateTex }, uTime: { value: 0 }, uEnergy: { value: 0 }, uOpacity: { value: 1 }, uFlash: { value: 0 }, uLevel: { value: 0 } },
+    }));
+    this.plate.position.set(0, 0.06, -0.45);
+    this.plate.renderOrder = 0;
+    this.side = new GuardianRelief(this.q, PROFILE);
+    this.echo = new GuardianRelief(this.q, PROFILE);
+    this.echoHolder = new THREE.Group();
+    this.echoHolder.position.set(-0.1, -1.85, -0.3);
+    this.echoHolder.scale.setScalar(0.72);
+    this.echoHolder.add(this.echo.group);
+    this.rig.add(this.plate, this.aura, ...this.rings, this.beam, this.guardian.group, this.side.group, this.echoHolder);
     this.scene.add(this.rig);
   }
 
@@ -209,12 +227,27 @@ export class VantaEngine {
     this.yaw += (lay.yaw - this.yaw) * k;
     this.beamK += (lay.beam - this.beamK) * k;
     this.ringK += (lay.rings - this.ringK) * k;
+    this.sideK += (lay.side - this.sideK) * k;
+    this.plateK += (lay.plate - this.plateK) * k;
+    this.edgeK.x += (lay.edge[0] - this.edgeK.x) * k;
+    this.edgeK.y += (lay.edge[1] - this.edgeK.y) * k;
+    const colEl = document.getElementById('vanta-column');
+    if (colEl) {
+      const cr = colEl.getBoundingClientRect();
+      this.bg.material.uniforms.uCol.value.set(cr.left / window.innerWidth, cr.right / window.innerWidth, 0, 1);
+    }
     this.rig.position.copy(this.rigPos);
     this.rig.scale.setScalar(this.rigScale);
     this.rig.visible = this.opacity > 0.01;
 
-    this.guardian.update(t, dt, { state: s.state, energy: this.energy, level: this.level, pointer: s.pointer,
-      opacity: this.opacity, yaw: this.yaw, flash: this.flash });
+    const gs = { state: s.state, energy: this.energy, level: this.level, pointer: s.pointer, yaw: this.yaw, flash: this.flash };
+    this.guardian.update(t, dt, { ...gs, opacity: this.opacity * (1 - this.sideK) });
+    this.side.update(t, dt, { ...gs, yaw: 0, opacity: this.opacity * this.sideK });
+    this.echo.update(t + 4.1, dt, { ...gs, yaw: 0, opacity: this.opacity * this.sideK * 0.6 });
+    const pl = this.plate.material.uniforms;
+    pl.uTime.value = t; pl.uEnergy.value = this.energy; pl.uFlash.value = this.flash; pl.uLevel.value = this.level;
+    pl.uOpacity.value = this.opacity * this.plateK;
+    this.plate.visible = pl.uOpacity.value > 0.01;
     this.animateRings(t, dt, s);
     const bu = this.bg.material.uniforms;
     bu.uTime.value = t; bu.uEnergy.value = this.energy; bu.uFlash.value = this.flash; bu.uLevel.value = this.level;
@@ -245,6 +278,8 @@ export class VantaEngine {
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('pointermove', this.onPointer);
     this.guardian.dispose();
+    this.side.dispose();
+    this.echo.dispose();
     this.bg.material.uniforms.uSmoke.value.dispose();
     this.scene.traverse((o) => { if (o.isMesh || o.isPoints) { o.geometry.dispose(); o.material.dispose(); } });
     this.composer?.dispose();

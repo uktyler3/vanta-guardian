@@ -147,11 +147,16 @@ export default function Chat() {
             </div>
           </div>
         )}
-        {messages.map((m) => <MessageBubble key={m.id} msg={m} />)}
+        {messages.map((m, i) => (
+          <div key={m.id} className="vx-msg-wrap">
+            <MessageBubble msg={m} />
+            {i === messages.length - 1 && m.role !== 'user' && <Waveform bars={44} className="vx-bubble-wave" testId="chat-reply-waveform" />}
+          </div>
+        ))}
       </div>
 
       <form onSubmit={submit} className="vx-composer-form" data-testid="chat-composer">
-        <NeonBox shape="hex" current className="vx-composer" innerClassName="vx-composer-fill">
+        <NeonBox shape="hex" cut={14} weight={1.5} current className="vx-composer" innerClassName="vx-composer-fill">
           <button type="button" className="vx-round-btn" aria-label="Attach file" data-testid="chat-attach-button"
             onClick={() => toast('File attachments arrive in Phase Three with secure file handling.')}><Plus size={18} /></button>
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask me anything..." maxLength={8000}

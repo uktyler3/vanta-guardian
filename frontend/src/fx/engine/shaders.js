@@ -22,7 +22,9 @@ void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 
 export const BG_FRAG = /* glsl */ `
 precision highp float;
-uniform sampler2D uSmoke;
+uniform sampler2D uSmoke, uEdge;
+uniform vec4 uCol;
+uniform vec2 uEdgeK;
 uniform float uTime, uEnergy, uFlash, uLevel;
 uniform vec2 uRes, uFocus;
 varying vec2 vUv;
@@ -51,7 +53,40 @@ void main(){
   col += vec3(0.35,0.3,1.0) * uFlash * 0.05;
   float vig = smoothstep(1.3, 0.2, length((uv-0.5)*vec2(1.1, 0.95)));
   col *= 0.3 + 0.7*vig;
+  float cw = max(uCol.y - uCol.x, 0.05);
+  float ex = (uv.x - (uCol.x - 0.14*cw)) / (0.62*cw);
+  float rx = ((uCol.y + 0.14*cw) - uv.x) / (0.62*cw);
+  float wl = smoothstep(0.0, 0.12, ex) * smoothstep(1.0, 0.8, ex);
+  float wr = smoothstep(0.0, 0.12, rx) * smoothstep(1.0, 0.8, rx);
+  vec2 ew = warp*0.025;
+  vec3 eL = texture2D(uEdge, vec2(clamp(ex,0.,1.), uv.y*0.92 + 0.04 + sin(t*0.13)*0.03) + ew).rgb * wl;
+  vec3 eR = texture2D(uEdge, vec2(clamp(rx,0.,1.), 0.96 - uv.y*0.92 + cos(t*0.11)*0.03) - ew).rgb * wr;
+  float flL = 0.35 + 0.65*smoothstep(0.32, 0.78, gnoise(vec2(uv.y*3.5 - t*1.6, t*2.7)));
+  float flR = 0.35 + 0.65*smoothstep(0.32, 0.78, gnoise(vec2(uv.y*3.5 + t*1.4, t*2.9 + 5.0)));
+  col += (eL*flL*uEdgeK.x + eR*flR*uEdgeK.y) * (0.5 + uEnergy*0.8 + uFlash*0.9);
   gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+export const PLATE_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D uTex;
+uniform float uTime, uEnergy, uOpacity, uFlash, uLevel;
+varying vec2 vUv;
+${NOISE}
+void main(){
+  vec2 p = vUv - 0.5;
+  float ang = sin(uTime*0.15)*0.03;
+  mat2 R = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
+  vec2 w = vec2(gnoise(vUv*4.0 + uTime*0.4), gnoise(vUv*4.0 - uTime*0.35)) - 0.5;
+  vec3 a = texture2D(uTex, R*p + 0.5 + w*0.012).rgb;
+  vec3 b = texture2D(uTex, vec2(1.0 - vUv.x, vUv.y) + w*0.02).rgb;
+  float f1 = 0.5 + 0.5*gnoise(vec2(uTime*7.0, 1.3));
+  float f2 = 0.5 + 0.5*gnoise(vec2(uTime*6.0, 7.1));
+  float band = 0.55 + 0.45*gnoise(vUv*3.0 + vec2(uTime*2.0, -uTime*1.5));
+  vec3 col = (a*f1 + b*f2*0.4) * band * (0.6 + uEnergy*0.9 + uFlash*0.8 + uLevel*0.6);
+  col *= smoothstep(0.5, 0.4, max(abs(p.x), abs(p.y))) * uOpacity;
+  gl_FragColor = vec4(col, max(col.r, max(col.g, col.b)));
 }
 `;
 

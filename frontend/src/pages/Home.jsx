@@ -13,15 +13,15 @@ import { useMicrophone } from '../hooks/useMicrophone';
 const NavColumn = ({ items, side }) => {
   const nav = useNavigate();
   return (
-    <nav className={`vx-side-nav ${side}`} data-testid={`home-nav-${side}`}>
+    <NeonBox as="nav" cut={14} weight={1.3} current className={`vx-side-nav ${side}`} innerClassName="vx-side-fill" data-testid={`home-nav-${side}`}>
       {items.map(({ id, label, icon: Icon, to }, i) => (
-        <NeonBox key={id} as="button" type="button" cut={7} current className="vx-nav-btn"
-          style={{ '--cut': '7px', animationDelay: `${0.15 + i * 0.06}s` }}
+        <NeonBox key={id} as="button" type="button" cut={6} weight={0.7} className="vx-nav-btn"
+          style={{ animationDelay: `${0.15 + i * 0.06}s` }}
           onClick={() => nav(to)} data-testid={`home-nav-${id}`} aria-label={label}>
           <Icon size={15} strokeWidth={1.8} /> <span>{label}</span>
         </NeonBox>
       ))}
-    </nav>
+    </NeonBox>
   );
 };
 
@@ -68,7 +68,7 @@ export default function Home() {
       </section>
 
       <form onSubmit={submit} className="vx-msgbar-form" data-testid="home-message-form">
-        <NeonBox shape="hex" current className="vx-msgbar" innerClassName="vx-msgbar-fill">
+        <NeonBox shape="hex" cut={16} weight={1.5} current className="vx-msgbar" innerClassName="vx-msgbar-fill">
           <span className="vx-msgbar-icon"><MessageSquareMore size={20} /></span>
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type your message..."
             className="vx-input-bare" maxLength={8000} data-testid="home-message-input" aria-label="Message VANTA" />
@@ -79,25 +79,24 @@ export default function Home() {
       <div className="vx-or"><span /> OR <span /></div>
 
       <div className="vx-voice">
-        <Waveform mirror="left" bars={30} className="vx-voice-wave" testId="home-waveform-left" />
+        <Waveform mirror="center" bars={76} className="vx-voice-wave-full" testId="home-waveform" />
         <button type="button" onClick={talk} className={`vx-mic ${mic.active ? 'on' : ''}`} aria-pressed={mic.active}
           aria-label={mic.active ? 'Stop listening' : 'Talk to VANTA'} data-testid="home-voice-button">
-          <span className="vx-mic-ring" /><span className="vx-mic-ring b" />
+          <span className="vx-mic-chrome" /><span className="vx-mic-ring" /><span className="vx-mic-ring b" />
           <span className="vx-mic-core"><Mic size={34} strokeWidth={1.8} /></span>
         </button>
-        <Waveform mirror="right" bars={30} className="vx-voice-wave" testId="home-waveform-right" />
         <NeonBox shape="hex" className="vx-talk-label" data-testid="home-talk-label">{mic.active ? 'LISTENING…' : 'TALK TO VANTA'}</NeonBox>
       </div>
 
-      <div className="vx-quick" data-testid="home-quick-tools">
+      <NeonBox cut={14} weight={1.3} current className="vx-quick" innerClassName="vx-quick-fill" data-testid="home-quick-tools">
         {QUICK.map(({ id, label: l, icon: Icon, to }) => (
-          <NeonBox key={id} as="button" type="button" cut={9} current className="vx-quick-btn" onClick={() => nav(to)} data-testid={`home-quick-${id}`}>
-            <Icon size={20} strokeWidth={1.6} /><span>{l}</span>
+          <NeonBox key={id} as="button" type="button" cut={8} weight={0.75} className="vx-quick-btn" onClick={() => nav(to)} data-testid={`home-quick-${id}`}>
+            <Icon size={21} strokeWidth={1.6} /><span>{l}</span>
           </NeonBox>
         ))}
-      </div>
+      </NeonBox>
 
-      <footer className="vx-footer" data-testid="home-footer">VANTA AI · ALWAYS HERE · ALWAYS EVOLVING</footer>
+      <NeonBox shape="hex" cut={10} weight={0.9} className="vx-footer-bar" data-testid="home-footer">VANTA AI · ALWAYS HERE · ALWAYS EVOLVING</NeonBox>
       <MenuSheet open={menu} onOpenChange={setMenu} />
     </Screen>
   );

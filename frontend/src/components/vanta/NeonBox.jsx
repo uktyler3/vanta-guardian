@@ -1,19 +1,33 @@
 import { forwardRef, useCallback, useEffect, useRef } from 'react';
 import { vanta } from '../../fx/vantaStore';
+import { ChromeSvg, useSize } from './Chrome';
 
-export const NeonBox = forwardRef(({ as: Tag = 'div', cut = 10, shape, tone = 'violet', current = false,
-  className = '', innerClassName = '', children, ...rest }, ref) => (
-  <Tag ref={ref} className={`vx-box tone-${tone} ${shape ? `vx-${shape}` : ''} ${current ? 'vx-current' : ''} ${className}`}
-    style={{ '--cut': `${cut}px` }} {...rest}>
-    <span className="vx-box-edge" aria-hidden />
-    <span className={`vx-box-fill ${innerClassName}`}>{children}</span>
-  </Tag>
-));
+export const NeonBox = forwardRef(({ as: Tag = 'div', cut = 10, shape = 'cut', tone = 'violet', current = false, weight = 1,
+  className = '', innerClassName = '', children, ...rest }, ref) => {
+  const [sizeRef, size] = useSize();
+  const setRef = useCallback((n) => {
+    sizeRef(n);
+    if (typeof ref === 'function') ref(n); else if (ref) ref.current = n;
+  }, [sizeRef, ref]);
+  return (
+    <Tag ref={setRef} className={`vx-box tone-${tone} ${className}`} {...rest}>
+      {size && <ChromeSvg w={size.w} h={size.h} shape={shape} cut={cut} weight={weight} current={current} />}
+      <span className={`vx-box-fill ${innerClassName}`}>{children}</span>
+    </Tag>
+  );
+});
 NeonBox.displayName = 'NeonBox';
 
+const TITLE_SRC = '/assets/ui/title_vanta_ai.webp';
+const TITLE_MASK = { WebkitMask: `url(${TITLE_SRC}) center / 100% 100% no-repeat`, mask: `url(${TITLE_SRC}) center / 100% 100% no-repeat` };
+
 export const VantaTitle = ({ small = false, sub }) => (
-  <div className="vx-title-wrap" data-testid="vanta-title">
-    <h1 className={`vx-title ${small ? 'small' : ''}`} data-text="VANTA AI">VANTA AI</h1>
+  <div className={`vx-title-wrap ${small ? 'small' : ''}`} data-testid="vanta-title">
+    <h1 className="vx-title-img">
+      <span className="sr-only">VANTA AI</span>
+      <img src="/assets/ui/title_vanta_ai.webp" alt="" aria-hidden draggable="false" />
+      <i className="vx-title-shine" aria-hidden style={TITLE_MASK} />
+    </h1>
     {sub && <p className="vx-sub">{sub}</p>}
   </div>
 );

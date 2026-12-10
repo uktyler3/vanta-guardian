@@ -3,11 +3,12 @@ import { GUARDIAN_FRAG, GUARDIAN_VERT } from './shaders';
 import { GuardianMotion } from './guardianMotion';
 
 const BASE = `${process.env.PUBLIC_URL || ''}/assets/guardian`;
-const ASPECT = 1040 / 1520;
+export const HEAD = { name: 'head', w: 1040, h: 1520 };
+export const PROFILE = { name: 'profile', w: 580, h: 880 };
 
 // 2.5D relief guardian built from the reference artwork + depth map. Interface: group, update(), dispose().
 export class GuardianRelief {
-  constructor(q) {
+  constructor(q, asset = HEAD) {
     this.group = new THREE.Group();
     this.motion = new GuardianMotion();
     const loader = new THREE.TextureLoader();
@@ -18,17 +19,17 @@ export class GuardianRelief {
       return t;
     };
     this.uniforms = {
-      uColor: { value: tex('head_color.webp') },
-      uDepth: { value: tex('head_depth.png') },
-      uMasks: { value: tex('head_masks.png') },
+      uColor: { value: tex(`${asset.name}_color.webp`) },
+      uDepth: { value: tex(`${asset.name}_depth.png`) },
+      uMasks: { value: tex(`${asset.name}_masks.png`) },
       uDepthScale: { value: 0.24 },
       uNormalStrength: { value: 9.0 },
-      uTexel: { value: new THREE.Vector2(1 / 520, 1 / 760) },
-      uCTexel: { value: new THREE.Vector2(1 / 1040, 1 / 1520) },
+      uTexel: { value: new THREE.Vector2(2 / asset.w, 2 / asset.h) },
+      uCTexel: { value: new THREE.Vector2(1 / asset.w, 1 / asset.h) },
       uTime: { value: 0 }, uEnergy: { value: 0 }, uEye: { value: 0.5 }, uLevel: { value: 0 },
       uOpacity: { value: 1 }, uFlash: { value: 0 }, uLight: { value: new THREE.Vector3(0.4, 0.5, 1) },
     };
-    const geo = new THREE.PlaneGeometry(ASPECT, 1, q.seg[0], q.seg[1]);
+    const geo = new THREE.PlaneGeometry(asset.w / asset.h, 1, q.seg[0], q.seg[1]);
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: GUARDIAN_VERT,
       fragmentShader: GUARDIAN_FRAG.replace(/OCTAVES/g, '3'),
@@ -44,6 +45,7 @@ export class GuardianRelief {
   update(t, dt, s) {
     this.motion.step(t, dt, s);
     this.motion.apply(this.group, t);
+    this.group.visible = s.opacity > 0.01;
     const u = this.uniforms;
     u.uTime.value = t;
     u.uEnergy.value = s.energy;

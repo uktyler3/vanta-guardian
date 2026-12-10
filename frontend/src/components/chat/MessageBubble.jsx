@@ -61,7 +61,7 @@ export const MessageBubble = ({ msg }) => {
   if (msg.role === 'user') {
     return (
       <div className="vx-row user" data-testid="chat-message-user">
-        <NeonBox cut={12} tone="blue" className="vx-bubble" innerClassName="vx-bubble-fill">
+        <NeonBox cut={12} shape="tailR" tone="blue" current className="vx-bubble" innerClassName="vx-bubble-fill">
           <p className="vx-rich-text">{msg.content}</p>
           {msg.pending && <span className="vx-pending"><Check size={11} /> sending</span>}
         </NeonBox>
@@ -72,7 +72,7 @@ export const MessageBubble = ({ msg }) => {
   if (msg.kind === 'notice') {
     return (
       <div className="vx-row assistant" data-testid="chat-message-notice">
-        <NeonBox cut={12} tone="amber" className="vx-bubble" innerClassName="vx-bubble-fill">
+        <NeonBox cut={12} shape="tailL" tone="amber" current className="vx-bubble" innerClassName="vx-bubble-fill">
           <p className="vx-notice-title"><AlertTriangle size={14} /> AI engine required</p>
           <p className="vx-rich-text">{msg.content}</p>
           <Link to="/section/system" className="vx-link" data-testid="notice-system-link">View system status</Link>
@@ -82,7 +82,7 @@ export const MessageBubble = ({ msg }) => {
   }
   return (
     <div className="vx-row assistant" data-testid="chat-message-assistant">
-      <NeonBox cut={12} tone="violet" className="vx-bubble" innerClassName="vx-bubble-fill">
+      <NeonBox cut={12} shape="tailL" tone="violet" current className="vx-bubble" innerClassName="vx-bubble-fill">
         <RichText text={shown} />
         {msg.meta?.model && <span className="vx-model">{msg.meta.model}</span>}
         <Actions msg={msg} />

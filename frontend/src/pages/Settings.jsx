@@ -121,6 +121,7 @@ export default function Settings() {
         <StatePreview />
         <DataPrivacy />
         <Panel title="SESSION" testId="settings-session">
+          <Link to="/preview" className="vx-ghost" data-testid="settings-preview-link">Open visual sample preview</Link>
           {user.role === 'admin' && <Link to="/admin" className="vx-ghost" data-testid="settings-admin-link">Open administration portal</Link>}
           <button type="button" className="vx-ghost" onClick={async () => { await logout(); nav('/login'); }} data-testid="settings-logout-button">Sign out</button>
         </Panel>

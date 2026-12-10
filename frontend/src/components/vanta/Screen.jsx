@@ -22,20 +22,16 @@ const NeonFrame = () => {
   }, []);
   const d = size ? framePath(size.w, size.h, 3, 22) : '';
   const d2 = size ? framePath(size.w, size.h, 9, 18) : '';
+  const d3 = size ? framePath(size.w, size.h, 12, 16) : '';
   return (
     <div ref={ref} className="vx-frame" aria-hidden>
       {size && (
         <svg width={size.w} height={size.h}>
-          <defs>
-            <linearGradient id="vxFrameGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#b26bff" />
-              <stop offset="45%" stopColor="#4d8dff" />
-              <stop offset="100%" stopColor="#c86bff" />
-            </linearGradient>
-          </defs>
           <path d={d} className="vx-frame-glow" />
+          <path d={d} className="vx-frame-metal" />
           <path d={d} className="vx-frame-line" />
           <path d={d2} className="vx-frame-inner" />
+          <path d={d3} className="vx-frame-inner2" />
           <path d={d} pathLength="1000" className="vx-frame-current" />
           <path d={d} pathLength="1000" className="vx-frame-current b" />
         </svg>

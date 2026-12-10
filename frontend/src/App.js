@@ -9,6 +9,8 @@ import Chat from './pages/Chat';
 import Section from './pages/Section';
 import Settings from './pages/Settings';
 import Admin from './pages/Admin';
+import Preview from './pages/Preview';
+import { ChromeDefs } from './components/vanta/Chrome';
 import { ForgotPage, LoginPage, RegisterPage, ResetPage } from './pages/AuthPages';
 
 const Private = ({ children, admin }) => {
@@ -29,6 +31,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <ChromeDefs />
         <VantaCanvas />
         <LightningLayer />
         <ElectricTransition />
@@ -41,6 +44,7 @@ export default function App() {
           <Route path="/chat" element={<Private><Chat /></Private>} />
           <Route path="/section/:id" element={<Private><Section /></Private>} />
           <Route path="/settings" element={<Private><Settings /></Private>} />
+          <Route path="/preview" element={<Private><Preview /></Private>} />
           <Route path="/admin" element={<Private admin><Admin /></Private>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
