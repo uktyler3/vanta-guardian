@@ -1,0 +1,225 @@
+import * as THREE from 'three';
+import { vanta } from '../vantaStore';
+import { AURA_FRAG, BEAM_FRAG, BG_FRAG, BG_VERT, PARTICLE_FRAG, PARTICLE_VERT, RING_FRAG, SIMPLE_VERT } from './shaders';
+import { GuardianRelief } from './GuardianRelief';
+import { createGuardian } from './GuardianModel';
+
+const STATE_ENERGY = { idle: 0.22, listening: 0.6, thinking: 0.85, speaking: 0.7, executing: 1.0 };
+const LAYOUT = {
+  home: { yaw: 0, beam: 1, rings: 1 },
+  chat: { yaw: 0.34, beam: 0, rings: 0.7 },
+  compact: { yaw: 0, beam: 0, rings: 0.8 },
+};
+const FOV = 30;
+const DIST = 10;
+const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide };
+
+export class VantaEngine {
+  constructor(canvas, q, onSlow) {
+    this.q = q;
+    this.onSlow = onSlow;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: q.aa, alpha: false, powerPreference: 'high-performance' });
+    this.renderer.setClearColor(0x000000, 1);
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
+    this.camera.position.set(0, 0, DIST);
+    Object.assign(this, { t: 0, energy: 0.22, level: 0, flash: 0, opacity: 0, yaw: 0, beamK: 1, ringK: 1, frame: 0 });
+    this.rigPos = new THREE.Vector3();
+    this.rigScale = 1;
+    this.placed = false;
+    this.buildBackground();
+    this.buildParticles();
+    this.buildRig();
+    this.resize();
+    this.onResize = () => this.resize();
+    this.onPointer = (e) => {
+      const p = vanta.get().pointer;
+      p.x = (e.clientX / window.innerWidth) * 2 - 1;
+      p.y = -((e.clientY / window.innerHeight) * 2 - 1);
+    };
+    window.addEventListener('resize', this.onResize);
+    window.addEventListener('pointermove', this.onPointer, { passive: true });
+    this.last = performance.now();
+    this.fps = { frames: 0, time: 0, slow: 0 };
+    this.loop = this.loop.bind(this);
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  buildBackground() {
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: BG_VERT,
+      fragmentShader: BG_FRAG.replace(/OCTAVES/g, String(this.q.octaves)),
+      uniforms: { uTime: { value: 0 }, uEnergy: { value: 0 }, uFlash: { value: 0 }, uLevel: { value: 0 },
+        uRes: { value: new THREE.Vector2(1, 1) }, uFocus: { value: new THREE.Vector2(0.5, 0.65) } },
+      depthTest: false, depthWrite: false,
+    });
+    this.bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+    this.bg.frustumCulled = false;
+    this.bg.renderOrder = -10;
+    this.scene.add(this.bg);
+  }
+
+  buildParticles() {
+    const n = this.q.particles;
+    const seeds = new Float32Array(n * 3).map(() => Math.random());
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 3));
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: PARTICLE_VERT, fragmentShader: PARTICLE_FRAG, ...additive,
+      uniforms: { uTime: { value: 0 }, uEnergy: { value: 0 }, uSize: { value: 5 }, uPR: { value: 1 },
+        uArea: { value: new THREE.Vector2(10, 10) } },
+    });
+    this.particles = new THREE.Points(geo, mat);
+    this.particles.frustumCulled = false;
+    this.particles.renderOrder = 1;
+    this.scene.add(this.particles);
+  }
+
+  ring(radius, tube, colA, colB, dash, speed) {
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: SIMPLE_VERT, fragmentShader: RING_FRAG, ...additive,
+      uniforms: { uTime: { value: 0 }, uEnergy: { value: 0 }, uLevel: { value: 0 }, uOpacity: { value: 1 },
+        uSpeed: { value: speed }, uDash: { value: dash },
+        uColA: { value: new THREE.Color(colA) }, uColB: { value: new THREE.Color(colB) } },
+    });
+    const m = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 6, 180), mat);
+    m.renderOrder = 3;
+    return m;
+  }
+
+  buildRig() {
+    this.rig = new THREE.Group();
+    this.guardian = createGuardian(this.q, GuardianRelief);
+    const auraMat = new THREE.ShaderMaterial({ vertexShader: SIMPLE_VERT, fragmentShader: AURA_FRAG, ...additive,
+      uniforms: { uTime: { value: 0 }, uEnergy: { value: 0 }, uLevel: { value: 0 }, uOpacity: { value: 1 } } });
+    this.aura = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), auraMat);
+    this.aura.position.z = -0.35;
+    this.aura.renderOrder = 0;
+    this.halo = this.ring(0.6, 0.006, 0x9b4dff, 0x2f8bff, 3, 0.25);
+    this.halo.position.set(0, 0.04, -0.2);
+    this.neck = this.ring(0.5, 0.008, 0x2f8bff, 0xb05cff, 4, 0.4);
+    this.neck.position.set(0, -0.4, 0);
+    this.neck.rotation.x = Math.PI / 2 - 0.28;
+    this.orbit = this.ring(0.7, 0.004, 0xc77dff, 0x4fc3ff, 6, 0.6);
+    const beamMat = new THREE.ShaderMaterial({ vertexShader: SIMPLE_VERT, fragmentShader: BEAM_FRAG, ...additive,
+      uniforms: { uTime: { value: 0 }, uEnergy: { value: 0 }, uOpacity: { value: 1 } } });
+    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.24, 0.5, 40, 1, true), beamMat);
+    this.beam.position.y = -0.62;
+    this.beam.renderOrder = 1;
+    this.rig.add(this.aura, this.halo, this.neck, this.orbit, this.beam, this.guardian.group);
+    this.scene.add(this.rig);
+    this.fx = [auraMat, beamMat, this.halo.material, this.neck.material, this.orbit.material];
+  }
+
+  resize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.dpr));
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.viewH = 2 * DIST * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    this.viewW = this.viewH * this.camera.aspect;
+    const pr = this.renderer.getPixelRatio();
+    this.bg.material.uniforms.uRes.value.set(w * pr, h * pr);
+    this.particles.material.uniforms.uArea.value.set(this.viewW * 1.1, this.viewH * 1.2);
+    this.particles.material.uniforms.uPR.value = pr;
+  }
+
+  place(dt, s) {
+    const el = s.anchor;
+    if (!el || !el.isConnected) return false;
+    const r = el.getBoundingClientRect();
+    if (r.height < 4) return false;
+    const wpp = this.viewH / window.innerHeight;
+    const tx = (r.left + r.width / 2 - window.innerWidth / 2) * wpp;
+    const ty = -(r.top + r.height / 2 - window.innerHeight / 2) * wpp;
+    const sc = r.height * wpp;
+    const a = this.placed ? Math.min(1, dt * 5) : 1;
+    this.rigPos.x += (tx - this.rigPos.x) * a;
+    this.rigPos.y += (ty - this.rigPos.y) * a;
+    this.rigScale += (sc - this.rigScale) * a;
+    this.placed = true;
+    return true;
+  }
+
+  loop(now) {
+    this.raf = requestAnimationFrame(this.loop);
+    if (document.hidden) { this.last = now; return; }
+    const real = Math.min((now - this.last) / 1000, 0.1);
+    const dt = Math.min(real, 0.05);
+    this.last = now;
+    const s = vanta.get();
+    this.t += dt * (s.reducedMotion ? 0.2 : 1);
+    const t = this.t;
+    const target = STATE_ENERGY[s.state] ?? 0.22;
+    this.energy += (target - this.energy) * Math.min(1, dt * (target > this.energy ? 2.5 : 0.55));
+    s.energy = this.energy;
+    this.level += (s.level - this.level) * Math.min(1, dt * 12);
+    this.flash = Math.max(this.flash * Math.pow(0.015, dt), s.flash);
+    s.flash = 0;
+
+    const lay = LAYOUT[s.layout] || LAYOUT.compact;
+    const visible = this.place(dt, s);
+    const k = Math.min(1, dt * 3);
+    this.opacity += ((visible ? 1 : 0) - this.opacity) * Math.min(1, dt * 4);
+    this.yaw += (lay.yaw - this.yaw) * k;
+    this.beamK += (lay.beam - this.beamK) * k;
+    this.ringK += (lay.rings - this.ringK) * k;
+    this.rig.position.copy(this.rigPos);
+    this.rig.scale.setScalar(this.rigScale);
+    this.rig.visible = this.opacity > 0.01;
+
+    const st = { state: s.state, energy: this.energy, level: this.level, pointer: s.pointer,
+      opacity: this.opacity, yaw: this.yaw, flash: this.flash };
+    this.guardian.update(t, dt, st);
+    const spin = dt * (0.15 + this.energy * 1.1) * (s.reducedMotion ? 0.2 : 1);
+    this.halo.rotation.z += spin;
+    this.neck.rotation.z -= spin * 1.4;
+    this.orbit.rotation.x = Math.PI / 2 + Math.sin(t * 0.3) * 0.5;
+    this.orbit.rotation.y += spin * 0.8;
+    this.aura.lookAt(this.camera.position);
+    for (const m of this.fx) {
+      const u = m.uniforms;
+      u.uTime.value = t;
+      u.uEnergy.value = this.energy;
+      if (u.uLevel) u.uLevel.value = this.level;
+      u.uOpacity.value = this.opacity * (m === this.fx[1] ? this.beamK : m === this.fx[0] ? 1 : this.ringK);
+    }
+    const bu = this.bg.material.uniforms;
+    bu.uTime.value = t;
+    bu.uEnergy.value = this.energy;
+    bu.uFlash.value = this.flash;
+    bu.uLevel.value = this.level;
+    if (visible) bu.uFocus.value.set(this.rigPos.x / this.viewW + 0.5, this.rigPos.y / this.viewH + 0.5);
+    const pu = this.particles.material.uniforms;
+    pu.uTime.value = t;
+    pu.uEnergy.value = this.energy;
+
+    if (++this.frame % 4 === 0) document.documentElement.style.setProperty('--vx-energy', this.energy.toFixed(2));
+    this.renderer.render(this.scene, this.camera);
+    this.trackFps(real);
+  }
+
+  trackFps(real) {
+    const f = this.fps;
+    f.frames += 1;
+    f.time += real;
+    if (f.time < 2) return;
+    const fps = f.frames / f.time;
+    f.frames = 0;
+    f.time = 0;
+    f.slow = fps < 38 ? f.slow + 1 : 0;
+    if (f.slow >= 2 && this.onSlow) { f.slow = 0; this.onSlow(fps); }
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('pointermove', this.onPointer);
+    this.guardian.dispose();
+    this.scene.traverse((o) => { if (o.isMesh || o.isPoints) { o.geometry.dispose(); o.material.dispose(); } });
+    this.renderer.dispose();
+  }
+}

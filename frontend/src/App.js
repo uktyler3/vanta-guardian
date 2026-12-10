@@ -1,57 +1,51 @@
-import { useEffect } from "react";
-import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
-import { HOME } from "@/constants/testIds";
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Toaster } from './components/ui/sonner';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { VantaCanvas } from './fx/VantaCanvas';
+import { LightningLayer } from './fx/LightningLayer';
+import { ElectricTransition } from './fx/ElectricTransition';
+import Home from './pages/Home';
+import Chat from './pages/Chat';
+import Section from './pages/Section';
+import Settings from './pages/Settings';
+import Admin from './pages/Admin';
+import { ForgotPage, LoginPage, RegisterPage, ResetPage } from './pages/AuthPages';
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
-
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
-  };
-
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
-
-  return (
-    // The marker attribute below lets the platform probe detect the stock splash — remove it with this page
-    <div data-emergent-splash>
-      <header className="App-header">
-        <a
-          data-testid={HOME.emergentLink}
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
-  );
+const Private = ({ children, admin }) => {
+  const { user, ready } = useAuth();
+  if (!ready) return null;
+  if (!user) return <Navigate to="/login" replace />;
+  if (admin && user.role !== 'admin') return <Navigate to="/" replace />;
+  return children;
 };
 
-function App() {
+const Public = ({ children }) => {
+  const { user, ready } = useAuth();
+  if (!ready) return null;
+  return user ? <Navigate to="/" replace /> : children;
+};
+
+export default function App() {
   return (
-    <div className="App">
-      <BrowserRouter>
+    <BrowserRouter>
+      <AuthProvider>
+        <VantaCanvas />
+        <LightningLayer />
+        <ElectricTransition />
         <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
+          <Route path="/login" element={<Public><LoginPage /></Public>} />
+          <Route path="/register" element={<Public><RegisterPage /></Public>} />
+          <Route path="/forgot-password" element={<Public><ForgotPage /></Public>} />
+          <Route path="/reset-password" element={<ResetPage />} />
+          <Route path="/" element={<Private><Home /></Private>} />
+          <Route path="/chat" element={<Private><Chat /></Private>} />
+          <Route path="/section/:id" element={<Private><Section /></Private>} />
+          <Route path="/settings" element={<Private><Settings /></Private>} />
+          <Route path="/admin" element={<Private admin><Admin /></Private>} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </BrowserRouter>
-    </div>
+        <Toaster position="top-center" theme="dark" toastOptions={{ className: 'vx-toast' }} />
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
-
-export default App;

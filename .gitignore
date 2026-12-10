@@ -83,3 +83,11 @@ android-sdk/
 
 # overlay black-box crash/user-report dumps — session data, never history
 **/.emergent/recordings/
+
+# VANTA
+tools/assets_src/models/
+tools/assets_src/preview*.png
+backups/
+frontend/build/
+tools/assets_src/models/depth.onnx
+frontend/node_modules/.cache/default-development/6.pack
