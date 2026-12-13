@@ -60,3 +60,4 @@ export const Waveform = ({ bars = 40, mirror = 'center', className = '', testId 
   return <canvas ref={ref} className={`vx-wave ${className}`} aria-hidden data-testid={testId} />;
 };
 
+
