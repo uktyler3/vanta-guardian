@@ -48,3 +48,4 @@ emit();
 export function useVanta() {
   return useSyncExternalStore(vanta.subscribe, () => snap);
 }
+
