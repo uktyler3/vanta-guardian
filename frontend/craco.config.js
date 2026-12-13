@@ -227,3 +227,4 @@ webpackConfig.devServer = (devServerConfig) =>
   makeDevServerV5Compatible(configureDevServer(devServerConfig));
 
 module.exports = webpackConfig;
+
