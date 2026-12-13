@@ -51,3 +51,4 @@ export function useMicrophone() {
   useEffect(() => stop, [stop]);
   return { active, error, start, stop, toggle: () => (active ? stop() : start()) };
 }
+
