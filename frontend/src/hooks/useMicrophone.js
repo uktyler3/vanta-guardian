@@ -52,4 +52,3 @@ export function useMicrophone() {
   return { active, error, start, stop, toggle: () => (active ? stop() : start()) };
 }
 
-
